@@ -1,0 +1,134 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: kyc_verification
+      POSTGRES_USER: kyc_user
+      POSTGRES_PASSWORD: kyc_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    networks:
+      - kyc_network
+
+  # Redis for caching and task queue
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    networks:
+      - kyc_network
+
+  # IPFS Node
+  ipfs:
+    image: ipfs/go-ipfs:latest
+    ports:
+      - "4001:4001"
+      - "5001:5001"
+      - "8080:8080"
+    volumes:
+      - ipfs_data:/data/ipfs
+    networks:
+      - kyc_network
+
+  # Ganache for local blockchain development
+  ganache:
+    image: trufflesuite/ganache-cli:latest
+    ports:
+      - "8545:8545"
+    command: >
+      --host 0.0.0.0
+      --port 8545
+      --deterministic
+      --accounts 10
+      --defaultBalanceEther 100
+    networks:
+      - kyc_network
+
+  # Backend API
+  api:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql://kyc_user:kyc_password@postgres:5432/kyc_verification
+      - REDIS_URL=redis://redis:6379
+      - IPFS_URL=http://ipfs:5001
+      - BLOCKCHAIN_URL=http://ganache:8545
+    depends_on:
+      - postgres
+      - redis
+      - ipfs
+      - ganache
+    volumes:
+      - ./src:/app/src
+      - ./config:/app/config
+    networks:
+      - kyc_network
+
+  # AI Service
+  ai_service:
+    build:
+      context: .
+      dockerfile: docker/ai.Dockerfile
+    ports:
+      - "8001:8001"
+    environment:
+      - REDIS_URL=redis://redis:6379
+    depends_on:
+      - redis
+    volumes:
+      - ./src/ai_verification:/app/ai_verification
+      - ./data:/app/data
+    networks:
+      - kyc_network
+
+  # Frontend
+  frontend:
+    build:
+      context: ./src/frontend
+      dockerfile: ../../docker/frontend.Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      - REACT_APP_API_URL=http://localhost:8000
+    depends_on:
+      - api
+    networks:
+      - kyc_network
+
+  # Celery Worker
+  worker:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    command: celery -A src.api.app.celery worker --loglevel=info
+    environment:
+      - DATABASE_URL=postgresql://kyc_user:kyc_password@postgres:5432/kyc_verification
+      - REDIS_URL=redis://redis:6379
+      - IPFS_URL=http://ipfs:5001
+      - BLOCKCHAIN_URL=http://ganache:8545
+    depends_on:
+      - postgres
+      - redis
+      - ipfs
+      - ganache
+    volumes:
+      - ./src:/app/src
+      - ./config:/app/config
+    networks:
+      - kyc_network
+
+volumes:
+  postgres_data:
+  ipfs_data:
+
+networks:
+  kyc_network:
+    driver: bridge

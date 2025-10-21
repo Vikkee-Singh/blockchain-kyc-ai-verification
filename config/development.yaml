@@ -1,0 +1,26 @@
+# Development Configuration
+database:
+  url: postgresql://kyc_user:kyc_password@localhost:5432/kyc_verification
+  
+redis:
+  url: redis://localhost:6379
+  
+ipfs:
+  url: http://localhost:5001
+  
+blockchain:
+  config_file: config/blockchain_config.json
+  
+ai:
+  models_path: models/
+  ocr_language: eng
+  confidence_threshold: 70
+  
+api:
+  host: 0.0.0.0
+  port: 8000
+  debug: true
+  
+logging:
+  level: INFO
+  file: logs/app.log

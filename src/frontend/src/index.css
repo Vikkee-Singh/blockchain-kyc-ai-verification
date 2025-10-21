@@ -1,0 +1,200 @@
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
+    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background-color: #f5f5f5;
+}
+
+code {
+  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
+    monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+.MuiDataGrid-root {
+  border: none !important;
+}
+
+.MuiDataGrid-cell:focus,
+.MuiDataGrid-cell:focus-within {
+  outline: none !important;
+}
+
+.MuiDataGrid-columnHeader:focus,
+.MuiDataGrid-columnHeader:focus-within {
+  outline: none !important;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f1f1f1;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #c1c1c1;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #a8a8a8;
+}
+
+/* Loading animation */
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.loading-spinner {
+  animation: spin 1s linear infinite;
+}
+
+/* File upload styles */
+.dropzone {
+  border: 2px dashed #cccccc;
+  border-radius: 8px;
+  padding: 20px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.2s ease;
+}
+
+.dropzone:hover,
+.dropzone.active {
+  border-color: #1976d2;
+  background-color: #f3f7ff;
+}
+
+.dropzone.rejected {
+  border-color: #d32f2f;
+  background-color: #fff3f3;
+}
+
+/* Verification status colors */
+.status-pending {
+  color: #ed6c02;
+  background-color: #fff4e6;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-weight: 500;
+}
+
+.status-processing {
+  color: #1976d2;
+  background-color: #e3f2fd;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-weight: 500;
+}
+
+.status-completed {
+  color: #2e7d32;
+  background-color: #e8f5e8;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-weight: 500;
+}
+
+.status-failed {
+  color: #d32f2f;
+  background-color: #ffebee;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-weight: 500;
+}
+
+.status-verified {
+  color: #2e7d32;
+  background-color: #e8f5e8;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-weight: 500;
+}
+
+.status-rejected {
+  color: #d32f2f;
+  background-color: #ffebee;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-weight: 500;
+}
+
+/* Blockchain indicator */
+.blockchain-verified {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #2e7d32;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.blockchain-pending {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #ed6c02;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* Risk score indicators */
+.risk-low {
+  color: #2e7d32;
+  font-weight: 600;
+}
+
+.risk-medium {
+  color: #ed6c02;
+  font-weight: 600;
+}
+
+.risk-high {
+  color: #d32f2f;
+  font-weight: 600;
+}
+
+/* Confidence score */
+.confidence-high {
+  color: #2e7d32;
+  font-weight: 600;
+}
+
+.confidence-medium {
+  color: #ed6c02;
+  font-weight: 600;
+}
+
+.confidence-low {
+  color: #d32f2f;
+  font-weight: 600;
+}
+
+/* Toast notifications */
+.toast-success {
+  background-color: #4caf50 !important;
+}
+
+.toast-error {
+  background-color: #f44336 !important;
+}
+
+.toast-warning {
+  background-color: #ff9800 !important;
+}
+
+.toast-info {
+  background-color: #2196f3 !important;
+}
