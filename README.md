@@ -62,3 +62,10 @@ Please read our contribution guidelines before submitting pull requests.
 
 ## License
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+
+<!-- # RUN this before starting the app to set up env variables -->
+<!-- 
+ganache --chain.chainId 1337 --wallet.totalAccounts 10 --wallet.defaultBalance 100 --wallet.accountKeysPath ./ganache-keys.json
+# In another terminal:
+cat ./ganache-keys.json  # find an account and its privateKey 
+-->

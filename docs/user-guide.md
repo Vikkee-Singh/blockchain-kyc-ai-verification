@@ -233,7 +233,7 @@ Create a `.env` file in the project root:
 
 ```env
 # Database
-DATABASE_URL=postgresql://kyc_user:kyc_password@localhost:5432/kyc_verification
+DATABASE_URL=postgresql://vikkeesingh:@localhost:5432/kyc_verification
 
 # Redis
 REDIS_URL=redis://localhost:6379

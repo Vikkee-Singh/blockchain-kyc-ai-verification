@@ -276,10 +276,15 @@ def upload_document():
         
         document.save()
         
-        # Trigger verification process (background task)
+        # Trigger verification process (background task or sync fallback)
         from ..app import process_document_verification
         if current_app.celery:
-            process_document_verification.delay(document.id, user.id)
+            try:
+                process_document_verification.delay(document.id, user.id)
+            except Exception:
+                process_document_verification(document.id, user.id)
+        else:
+            process_document_verification(document.id, user.id)
         
         logger.info(f"Document uploaded: {document.id} by user {user.email}")
         

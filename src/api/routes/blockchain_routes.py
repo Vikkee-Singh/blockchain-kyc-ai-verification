@@ -114,6 +114,107 @@ def get_user_registrations():
         }), 500
 
 
+@blockchain_bp.route('/identity/register', methods=['POST'])
+@jwt_required()
+def register_identity_on_chain():
+    """Register user's identity hash on IdentityRegistry with optional metadata."""
+    try:
+        current_user_id = get_jwt_identity()
+        user = User.find_by_id(current_user_id)
+        if not user:
+            return jsonify({'error': {'code': 'USER_NOT_FOUND','message': 'User not found'}}), 404
+
+        data = request.get_json(silent=True) or {}
+        identity_hash_text = data.get('identity_hash_text') or user.email
+        metadata = data.get('metadata', '')
+
+        if not current_app.blockchain_client:
+            return jsonify({'error': {'code': 'BLOCKCHAIN_NOT_AVAILABLE','message': 'Blockchain client not available'}}), 503
+
+        result = current_app.blockchain_client.register_identity(identity_hash_text, metadata)
+        status = 200 if result.get('success') else 500
+        return jsonify({'result': result}), status
+    except Exception as e:
+        logger.error(f"Register identity error: {str(e)}")
+        return jsonify({'error': {'code': 'IDENTITY_REGISTER_FAILED','message': 'Failed to register identity'}}), 500
+
+
+@blockchain_bp.route('/identity/grant', methods=['POST'])
+@jwt_required()
+def grant_identity_access():
+    """Grant consent to institution for accessing identity."""
+    try:
+        current_user_id = get_jwt_identity()
+        user = User.find_by_id(current_user_id)
+        if not user:
+            return jsonify({'error': {'code': 'USER_NOT_FOUND','message': 'User not found'}}), 404
+
+        data = request.get_json(silent=True) or {}
+        institution_address = data.get('institution_address')
+        identity_hash_text = data.get('identity_hash_text') or user.email
+        if not institution_address:
+            return jsonify({'error': {'code': 'MISSING_INSTITUTION','message': 'Institution address required'}}), 400
+
+        if not current_app.blockchain_client:
+            return jsonify({'error': {'code': 'BLOCKCHAIN_NOT_AVAILABLE','message': 'Blockchain client not available'}}), 503
+
+        result = current_app.blockchain_client.grant_access(institution_address, identity_hash_text)
+        status = 200 if result.get('success') else 500
+        return jsonify({'result': result}), status
+    except Exception as e:
+        logger.error(f"Grant access error: {str(e)}")
+        return jsonify({'error': {'code': 'GRANT_ACCESS_FAILED','message': 'Failed to grant access'}}), 500
+
+
+@blockchain_bp.route('/identity/revoke', methods=['POST'])
+@jwt_required()
+def revoke_identity_access():
+    """Revoke consent for institution."""
+    try:
+        current_user_id = get_jwt_identity()
+        user = User.find_by_id(current_user_id)
+        if not user:
+            return jsonify({'error': {'code': 'USER_NOT_FOUND','message': 'User not found'}}), 404
+
+        data = request.get_json(silent=True) or {}
+        institution_address = data.get('institution_address')
+        identity_hash_text = data.get('identity_hash_text') or user.email
+        if not institution_address:
+            return jsonify({'error': {'code': 'MISSING_INSTITUTION','message': 'Institution address required'}}), 400
+
+        if not current_app.blockchain_client:
+            return jsonify({'error': {'code': 'BLOCKCHAIN_NOT_AVAILABLE','message': 'Blockchain client not available'}}), 503
+
+        result = current_app.blockchain_client.revoke_access(institution_address, identity_hash_text)
+        status = 200 if result.get('success') else 500
+        return jsonify({'result': result}), status
+    except Exception as e:
+        logger.error(f"Revoke access error: {str(e)}")
+        return jsonify({'error': {'code': 'REVOKE_ACCESS_FAILED','message': 'Failed to revoke access'}}), 500
+
+
+@blockchain_bp.route('/identity/audit', methods=['GET'])
+@jwt_required()
+def get_identity_audit():
+    """Get audit trail for identity consent events."""
+    try:
+        current_user_id = get_jwt_identity()
+        user = User.find_by_id(current_user_id)
+        if not user:
+            return jsonify({'error': {'code': 'USER_NOT_FOUND','message': 'User not found'}}), 404
+
+        identity_hash_text = request.args.get('identity_hash_text') or user.email
+        if not current_app.blockchain_client:
+            return jsonify({'error': {'code': 'BLOCKCHAIN_NOT_AVAILABLE','message': 'Blockchain client not available'}}), 503
+
+        result = current_app.blockchain_client.get_audit_trail(identity_hash_text)
+        status = 200 if result.get('success') else 500
+        return jsonify({'audit': result}), status
+    except Exception as e:
+        logger.error(f"Get audit error: {str(e)}")
+        return jsonify({'error': {'code': 'AUDIT_FETCH_FAILED','message': 'Failed to fetch audit trail'}}), 500
+
+
 @blockchain_bp.route('/verification/<verification_id>/blockchain-info', methods=['GET'])
 @jwt_required()
 def get_verification_blockchain_info(verification_id):

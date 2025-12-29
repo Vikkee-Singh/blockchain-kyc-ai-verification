@@ -33,6 +33,7 @@ class BlockchainClient:
         self.w3 = None
         self.kyc_registry_contract = None
         self.document_verification_contract = None
+        self.identity_registry_contract = None
         self.account = None
         
         self._initialize_connection()
@@ -128,6 +129,17 @@ class BlockchainClient:
                         abi=doc_abi
                     )
                     logger.info("Document Verification contract loaded")
+
+            # Load Identity Registry contract
+            if "identity_registry" in self.config["contracts"]:
+                id_config = self.config["contracts"]["identity_registry"]
+                if id_config.get("address") and id_config.get("abi_path"):
+                    id_abi = self._load_abi(id_config["abi_path"])
+                    self.identity_registry_contract = self.w3.eth.contract(
+                        address=id_config["address"],
+                        abi=id_abi
+                    )
+                    logger.info("Identity Registry contract loaded")
                     
         except Exception as e:
             logger.error(f"Error loading contracts: {str(e)}")
@@ -550,6 +562,71 @@ class BlockchainClient:
                 'success': False,
                 'error': str(e)
             }
+
+    # Identity Registry interactions
+    def register_identity(self, identity_hash_text: str, metadata: str = "") -> Dict[str, Any]:
+        try:
+            if not self.identity_registry_contract:
+                return {'success': False, 'error': 'Identity Registry contract not available'}
+            # Convert hash to bytes32 deterministically from text
+            identity_hash = self.w3.keccak(text=identity_hash_text)
+            fn = self.identity_registry_contract.functions.registerIdentity(identity_hash, metadata)
+            return self._execute_transaction(fn)
+        except Exception as e:
+            logger.error(f"Error registering identity: {str(e)}")
+            return {'success': False, 'error': str(e)}
+
+    def verify_identity(self, identity_hash_text: str) -> Dict[str, Any]:
+        try:
+            if not self.identity_registry_contract:
+                return {'success': False, 'error': 'Identity Registry contract not available'}
+            identity_hash = self.w3.keccak(text=identity_hash_text)
+            fn = self.identity_registry_contract.functions.verifyIdentity(identity_hash)
+            return self._execute_transaction(fn)
+        except Exception as e:
+            logger.error(f"Error verifying identity: {str(e)}")
+            return {'success': False, 'error': str(e)}
+
+    def grant_access(self, institution_address: str, identity_hash_text: str) -> Dict[str, Any]:
+        try:
+            if not self.identity_registry_contract:
+                return {'success': False, 'error': 'Identity Registry contract not available'}
+            identity_hash = self.w3.keccak(text=identity_hash_text)
+            fn = self.identity_registry_contract.functions.grantAccess(Web3.to_checksum_address(institution_address), identity_hash)
+            return self._execute_transaction(fn)
+        except Exception as e:
+            logger.error(f"Error granting access: {str(e)}")
+            return {'success': False, 'error': str(e)}
+
+    def revoke_access(self, institution_address: str, identity_hash_text: str) -> Dict[str, Any]:
+        try:
+            if not self.identity_registry_contract:
+                return {'success': False, 'error': 'Identity Registry contract not available'}
+            identity_hash = self.w3.keccak(text=identity_hash_text)
+            fn = self.identity_registry_contract.functions.revokeAccess(Web3.to_checksum_address(institution_address), identity_hash)
+            return self._execute_transaction(fn)
+        except Exception as e:
+            logger.error(f"Error revoking access: {str(e)}")
+            return {'success': False, 'error': str(e)}
+
+    def get_audit_trail(self, identity_hash_text: str) -> Dict[str, Any]:
+        try:
+            if not self.identity_registry_contract:
+                return {'success': False, 'error': 'Identity Registry contract not available'}
+            identity_hash = self.w3.keccak(text=identity_hash_text)
+            entries = self.identity_registry_contract.functions.getAuditTrail(identity_hash).call()
+            result = []
+            for e in entries:
+                result.append({
+                    'institution': e[0],
+                    'identity_hash': e[1].hex(),
+                    'timestamp': e[2],
+                    'granted': e[3]
+                })
+            return {'success': True, 'audit_trail': result}
+        except Exception as e:
+            logger.error(f"Error fetching audit trail: {str(e)}")
+            return {'success': False, 'error': str(e)}
     
     def get_contract_stats(self) -> Dict[str, Any]:
         """Get statistics from both contracts."""

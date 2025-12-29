@@ -88,6 +88,12 @@ class Verification(BaseModel):
     
     # Relationships
     reviewer = db.relationship('User', foreign_keys=[reviewed_by], backref='reviewed_verifications')
+    # Link to the source document via document_id
+    document = db.relationship(
+        'Document',
+        primaryjoin='Verification.document_id == Document.id',
+        foreign_keys='Verification.document_id',
+    )
     
     def __init__(self, user_id, verification_type, **kwargs):
         """Initialize verification with required fields."""

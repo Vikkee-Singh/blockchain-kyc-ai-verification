@@ -213,7 +213,6 @@ contract KYCRegistry {
      * @dev Get verification details for a specific document
      * @param _user Address of the user
      * @param _documentHash Hash of the document
-     * @return Verification details
      */
     function getVerification(address _user, bytes32 _documentHash) 
         external view returns (
@@ -243,7 +242,6 @@ contract KYCRegistry {
     /**
      * @dev Get user profile information
      * @param _user Address of the user
-     * @return User profile details
      */
     function getUserProfile(address _user) 
         external view returns (
@@ -265,7 +263,6 @@ contract KYCRegistry {
     /**
      * @dev Get all document hashes for a user
      * @param _user Address of the user
-     * @return Array of document hashes
      */
     function getUserDocuments(address _user) external view returns (bytes32[] memory) {
         return userDocuments[_user];
@@ -275,7 +272,6 @@ contract KYCRegistry {
      * @dev Check if a document hash is verified
      * @param _user Address of the user
      * @param _documentHash Hash of the document
-     * @return Verification status
      */
     function isDocumentVerified(address _user, bytes32 _documentHash) external view returns (bool) {
         if (!verifications[_user][_documentHash].exists) {
@@ -293,7 +289,6 @@ contract KYCRegistry {
     /**
      * @dev Check if a user is verified
      * @param _user Address of the user
-     * @return Verification status
      */
     function isUserVerified(address _user) external view returns (bool) {
         return userProfiles[_user].isVerified;
@@ -320,7 +315,6 @@ contract KYCRegistry {
     /**
      * @dev Check if an address is an authorized verifier
      * @param _verifier Address to check
-     * @return Authorization status
      */
     function isAuthorizedVerifier(address _verifier) external view returns (bool) {
         return authorizedVerifiers[_verifier];
@@ -359,7 +353,6 @@ contract KYCRegistry {
     
     /**
      * @dev Get contract statistics
-     * @return Total number of verifications and verified users
      */
     function getContractStats() external view returns (uint256 totalVerifications, uint256 verifiedUsers) {
         // This is a simplified implementation

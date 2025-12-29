@@ -1,0 +1,147 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: kyc_verification_prod
+      POSTGRES_USER: kyc_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-secure_password_change_me}
+    volumes:
+      - postgres_prod_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    networks:
+      - kyc_production
+    restart: unless-stopped
+
+  # Redis for caching and task queue
+  redis:
+    image: redis:7-alpine
+    command: redis-server --requirepass ${REDIS_PASSWORD:-redis_password_change_me}
+    volumes:
+      - redis_prod_data:/data
+    ports:
+      - "6379:6379"
+    networks:
+      - kyc_production
+    restart: unless-stopped
+
+  # IPFS Node
+  ipfs:
+    image: ipfs/go-ipfs:latest
+    ports:
+      - "4001:4001"
+      - "5001:5001"
+      - "8080:8080"
+    volumes:
+      - ipfs_prod_data:/data/ipfs
+    networks:
+      - kyc_production
+    restart: unless-stopped
+
+  # Backend API - Production
+  api:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    ports:
+      - "${API_PORT:-8000}:8000"
+    environment:
+      - FLASK_ENV=production
+      - ENV=production
+      - DATABASE_URL=postgresql://kyc_user:${POSTGRES_PASSWORD:-secure_password_change_me}@postgres:5432/kyc_verification_prod
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-redis_password_change_me}@redis:6379
+      - IPFS_URL=http://ipfs:5001
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-change_this_secret_key_in_production}
+      - CORS_ORIGINS=${CORS_ORIGINS:-["https://yourdomain.com"]}
+    depends_on:
+      - postgres
+      - redis
+      - ipfs
+    volumes:
+      - ./config:/app/config
+      - prod_uploads:/app/data/uploads/production
+      - prod_logs:/app/logs
+    networks:
+      - kyc_production
+    restart: unless-stopped
+    command: python3 src/api/app.py production
+
+  # Celery Worker - Production
+  worker:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    environment:
+      - FLASK_ENV=production
+      - ENV=production
+      - DATABASE_URL=postgresql://kyc_user:${POSTGRES_PASSWORD:-secure_password_change_me}@postgres:5432/kyc_verification_prod
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-redis_password_change_me}@redis:6379
+      - IPFS_URL=http://ipfs:5001
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-change_this_secret_key_in_production}
+    depends_on:
+      - postgres
+      - redis
+      - ipfs
+    volumes:
+      - ./config:/app/config
+      - prod_uploads:/app/data/uploads/production
+      - prod_logs:/app/logs
+    networks:
+      - kyc_production
+    restart: unless-stopped
+    command: celery -A src.api.app.celery worker --loglevel=warning
+
+  # Frontend - Production  
+  frontend:
+    build:
+      context: ./src/frontend
+      dockerfile: ../../docker/frontend.Dockerfile
+      args:
+        - NODE_ENV=production
+    ports:
+      - "${FRONTEND_PORT:-80}:80"
+    environment:
+      - REACT_APP_API_URL=${REACT_APP_API_URL:-http://localhost:8000/api/v1}
+      - NODE_ENV=production
+    depends_on:
+      - api
+    networks:
+      - kyc_production
+    restart: unless-stopped
+
+  # Nginx Reverse Proxy (Optional)
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "443:443"
+      - "80:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf
+      - ./ssl:/etc/nginx/ssl
+    depends_on:
+      - frontend
+      - api
+    networks:
+      - kyc_production
+    restart: unless-stopped
+    profiles:
+      - nginx
+
+volumes:
+  postgres_prod_data:
+    driver: local
+  redis_prod_data:
+    driver: local
+  ipfs_prod_data:
+    driver: local
+  prod_uploads:
+    driver: local
+  prod_logs:
+    driver: local
+
+networks:
+  kyc_production:
+    driver: bridge

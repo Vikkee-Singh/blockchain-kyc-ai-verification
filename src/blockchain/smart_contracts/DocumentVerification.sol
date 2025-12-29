@@ -167,7 +167,7 @@ contract DocumentVerification {
         bool _isValid,
         uint8 _confidenceScore,
         string memory _notes
-    ) external 
+    ) public 
         onlyAuthorizedVerifier 
         documentExists(_documentHash) 
         notRevoked(_documentHash)
@@ -250,7 +250,6 @@ contract DocumentVerification {
     /**
      * @dev Get document details
      * @param _documentHash Hash of the document
-     * @return Document details
      */
     function getDocument(bytes32 _documentHash) 
         external view documentExists(_documentHash)
@@ -288,7 +287,6 @@ contract DocumentVerification {
     /**
      * @dev Get verification history for a document
      * @param _documentHash Hash of the document
-     * @return Array of verification attempts
      */
     function getVerificationHistory(bytes32 _documentHash) 
         external view documentExists(_documentHash)
@@ -300,7 +298,6 @@ contract DocumentVerification {
     /**
      * @dev Get documents owned by an address
      * @param _owner Address of the owner
-     * @return Array of document hashes
      */
     function getOwnerDocuments(address _owner) external view returns (bytes32[] memory) {
         return ownerDocuments[_owner];
@@ -309,7 +306,6 @@ contract DocumentVerification {
     /**
      * @dev Check if document is valid and not revoked
      * @param _documentHash Hash of the document
-     * @return Validity status
      */
     function isDocumentValid(bytes32 _documentHash) external view returns (bool) {
         if (!documents[_documentHash].exists) {
@@ -323,7 +319,6 @@ contract DocumentVerification {
     /**
      * @dev Get document verification status
      * @param _documentHash Hash of the document
-     * @return isValid, isRevoked, confidenceScore, verifiedAt
      */
     function getDocumentStatus(bytes32 _documentHash) 
         external view documentExists(_documentHash)
@@ -354,7 +349,6 @@ contract DocumentVerification {
     /**
      * @dev Check if address is authorized verifier
      * @param _verifier Address to check
-     * @return Authorization status
      */
     function isAuthorizedVerifier(address _verifier) external view returns (bool) {
         return authorizedVerifiers[_verifier];
@@ -372,7 +366,6 @@ contract DocumentVerification {
     
     /**
      * @dev Get contract statistics
-     * @return totalDocuments, totalVerified, totalRevoked
      */
     function getContractStats() external view returns (
         uint256 _totalDocuments,
@@ -424,7 +417,6 @@ contract DocumentVerification {
     /**
      * @dev Check if caller owns a document
      * @param _documentHash Hash of the document
-     * @return Ownership status
      */
     function isDocumentOwner(bytes32 _documentHash) external view returns (bool) {
         return documents[_documentHash].exists && documents[_documentHash].owner == msg.sender;

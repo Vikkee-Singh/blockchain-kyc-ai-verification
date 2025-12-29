@@ -7,7 +7,12 @@ and suspicious patterns in KYC verification process.
 
 import cv2
 import numpy as np
-import tensorflow as tf
+try:
+    import tensorflow as tf
+    _tf_available = True
+except Exception:
+    tf = None
+    _tf_available = False
 from sklearn.ensemble import IsolationForest
 from sklearn.preprocessing import StandardScaler
 import joblib
@@ -16,7 +21,10 @@ import logging
 import json
 from pathlib import Path
 import hashlib
-from datetime import datetime
+from datetime import datetime, timedelta
+from PIL import Image, ExifTags, ImageChops
+import re
+from io import BytesIO
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +56,9 @@ class FraudDetector:
             'text_consistency': 0.4,
             'template_matching': 0.5,
             'metadata_analysis': 0.3,
-            'pattern_recognition': 0.6
+            'pattern_recognition': 0.6,
+            'document_semantics': 0.6,
+            'tamper_signals': 0.7,
         }
         
         self.confidence_threshold = 0.7
@@ -59,13 +69,13 @@ class FraudDetector:
         try:
             # Load document classifier
             classifier_path = self.model_path / "document_classifier.h5"
-            if classifier_path.exists():
+            if classifier_path.exists() and _tf_available:
                 self.document_classifier = tf.keras.models.load_model(str(classifier_path))
                 logger.info("Document classifier loaded successfully")
             
             # Load authenticity model
             authenticity_path = self.model_path / "authenticity_model.h5"
-            if authenticity_path.exists():
+            if authenticity_path.exists() and _tf_available:
                 self.authenticity_model = tf.keras.models.load_model(str(authenticity_path))
                 logger.info("Authenticity model loaded successfully")
             
@@ -135,6 +145,8 @@ class FraudDetector:
             template_analysis = self._analyze_template_matching(img, document_type)
             metadata_analysis = self._analyze_metadata(image_path, extracted_data)
             pattern_analysis = self._analyze_suspicious_patterns(extracted_data)
+            semantics_analysis = self._analyze_document_semantics(extracted_data, document_type)
+            tamper_analysis = self._analyze_tamper_signals(image_path, img)
             
             # Combine all analyses
             all_analyses = {
@@ -142,7 +154,9 @@ class FraudDetector:
                 'text_consistency': text_analysis,
                 'template_matching': template_analysis,
                 'metadata_analysis': metadata_analysis,
-                'pattern_recognition': pattern_analysis
+                'pattern_recognition': pattern_analysis,
+                'document_semantics': semantics_analysis,
+                'tamper_signals': tamper_analysis,
             }
             
             # Calculate overall fraud score
@@ -162,7 +176,8 @@ class FraudDetector:
             
             fraud_analysis.update({
                 'is_fraudulent': is_fraudulent,
-                'confidence_score': fraud_score,
+                # Return authenticity confidence (1 - fraud_score)
+                'confidence_score': float(max(0.0, min(1.0, 1.0 - fraud_score))),
                 'fraud_indicators': fraud_indicators,
                 'risk_level': risk_level,
                 'analysis_details': all_analyses,
@@ -322,6 +337,86 @@ class FraudDetector:
             analysis['error'] = str(e)
         
         return analysis
+
+    def _analyze_document_semantics(self, extracted_data: Dict[str, Any], document_type: str) -> Dict[str, Any]:
+        """Semantic checks for expected content and fields per document type."""
+        analysis = {
+            'suspicious': False,
+            'indicators': [],
+            'score': 0.0,
+            'details': {}
+        }
+
+        try:
+            text = (extracted_data.get('extracted_text', {}) or {}).get('text', '')
+            structured = extracted_data.get('structured_data', {}) or {}
+
+            # Normalize for keyword search
+            upper_text = text.upper()
+
+            if document_type == 'driver_license':
+                keywords = ['DRIVER', 'DRIVING', 'LICENCE', 'LICENSE', 'DEPARTMENT', 'TRANSPORT', 'MOTOR VEHICLE', 'DL']
+                present = [k for k in keywords if k in upper_text]
+                analysis['details']['keywords_present'] = present
+                if len(present) < 2:
+                    analysis['suspicious'] = True
+                    analysis['indicators'].append('Expected driver license keywords missing')
+                    analysis['score'] += 0.3
+
+                # Required fields
+                required_fields = ['license_number', 'name']
+                missing = [f for f in required_fields if f not in structured]
+                if missing:
+                    analysis['suspicious'] = True
+                    analysis['indicators'].append(f'Missing required fields: {missing}')
+                    analysis['score'] += 0.3
+
+                # Dates: expect at least DOB and Expiry or Issue
+                dates = structured.get('dates', [])
+                if len(dates) < 2:
+                    analysis['suspicious'] = True
+                    analysis['indicators'].append('Insufficient date fields (expect DOB and expiry/issue)')
+                    analysis['score'] += 0.2
+
+                # License number sanity: alphanumeric length 8-15
+                lic = structured.get('license_number') or ''
+                if lic and not re.match(r'^[A-Z0-9]{8,15}$', str(lic), re.IGNORECASE):
+                    analysis['suspicious'] = True
+                    analysis['indicators'].append('License number format appears invalid')
+                    analysis['score'] += 0.2
+
+            elif document_type == 'passport':
+                keywords = ['PASSPORT']
+                present = [k for k in keywords if k in upper_text]
+                analysis['details']['keywords_present'] = present
+                if not present:
+                    analysis['suspicious'] = True
+                    analysis['indicators'].append('Missing PASSPORT keyword')
+                    analysis['score'] += 0.2
+                # MRZ-like pattern indicator
+                mrz_like = bool(re.search(r'[A-Z0-9<]{30,}', upper_text))
+                analysis['details']['mrz_like_text'] = mrz_like
+                if not mrz_like:
+                    analysis['suspicious'] = True
+                    analysis['indicators'].append('Missing MRZ-like pattern')
+                    analysis['score'] += 0.2
+
+            else:
+                # Generic ID checks
+                if not structured.get('name'):
+                    analysis['suspicious'] = True
+                    analysis['indicators'].append('Name not detected')
+                    analysis['score'] += 0.2
+                if not structured.get('numbers'):
+                    analysis['suspicious'] = True
+                    analysis['indicators'].append('ID number not detected')
+                    analysis['score'] += 0.2
+
+        except Exception as e:
+            logger.error(f"Document semantics analysis error: {str(e)}")
+            analysis['error'] = str(e)
+
+        return analysis
     
     def _detect_suspicious_text_patterns(self, text: str) -> List[str]:
         """Detect suspicious patterns in extracted text."""
@@ -457,6 +552,60 @@ class FraudDetector:
         }
         
         return expected_features.get(document_type, {})
+
+    def _analyze_tamper_signals(self, image_path: str, img: np.ndarray) -> Dict[str, Any]:
+        """Detect digital tampering via Error Level Analysis (ELA) and artifact cues."""
+        analysis = {
+            'suspicious': False,
+            'indicators': [],
+            'score': 0.0,
+            'details': {}
+        }
+
+        try:
+            # Convert cv2 image (BGR) to PIL Image (RGB)
+            if len(img.shape) == 3:
+                rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+            else:
+                rgb = cv2.cvtColor(img, cv2.COLOR_GRAY2RGB)
+            pil_img = Image.fromarray(rgb)
+
+            # Save to JPEG in-memory then reload to compute ELA
+            buf = BytesIO()
+            pil_img.save(buf, format='JPEG', quality=95)
+            buf.seek(0)
+            recompressed = Image.open(buf)
+
+            # ELA difference
+            diff = ImageChops.difference(pil_img.convert('RGB'), recompressed.convert('RGB'))
+            diff_np = np.asarray(diff).astype(np.float32)
+            mean_diff = float(np.mean(diff_np))
+            p95 = float(np.percentile(diff_np, 95))
+            analysis['details']['ela_mean'] = mean_diff
+            analysis['details']['ela_p95'] = p95
+
+            # Heuristic thresholds: higher mean/p95 imply likely edits
+            if mean_diff > 15.0 or p95 > 50.0:
+                analysis['suspicious'] = True
+                analysis['indicators'].append('ELA indicates possible digital tampering')
+                # Scale score with intensity
+                score_inc = min((mean_diff / 60.0) + (p95 / 255.0), 1.0)
+                analysis['score'] += max(0.3, score_inc)
+
+            # Check for patchy compression anomalies via local variance
+            gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) if len(img.shape) == 3 else img
+            local_var = cv2.Laplacian(gray, cv2.CV_64F).var()
+            analysis['details']['local_variance'] = float(local_var)
+            if local_var < 50 and mean_diff > 20:
+                analysis['suspicious'] = True
+                analysis['indicators'].append('Low local variance with high ELA suggests pasted regions')
+                analysis['score'] += 0.2
+
+        except Exception as e:
+            logger.error(f"Tamper signal analysis error: {str(e)}")
+            analysis['error'] = str(e)
+
+        return analysis
     
     def _analyze_metadata(self, image_path: str, extracted_data: Dict[str, Any]) -> Dict[str, Any]:
         """Analyze metadata for suspicious patterns."""
@@ -488,6 +637,92 @@ class FraudDetector:
             # Check file hash consistency
             file_hash = self._calculate_file_hash(image_path)
             analysis['details']['file_hash'] = file_hash
+
+            # Heuristic: filename hints
+            fname = file_path.name.lower()
+            if any(hint in fname for hint in ['edited', 'final', 'convert', 'screenshot']):
+                analysis['suspicious'] = True
+                analysis['indicators'].append(f"Filename suggests editing: '{file_path.name}'")
+                analysis['score'] += 0.1
+
+            # Basic MIME signature vs extension check
+            signature = self._guess_file_signature(image_path)
+            ext = file_path.suffix.lower()
+            analysis['details']['extension'] = ext
+            analysis['details']['signature'] = signature
+            if signature == 'pdf' and ext not in ['.pdf']:
+                analysis['suspicious'] = True
+                analysis['indicators'].append('File signature is PDF but extension is not')
+                analysis['score'] += 0.3
+            if signature == 'jpeg' and ext not in ['.jpg', '.jpeg']:
+                analysis['suspicious'] = True
+                analysis['indicators'].append('File signature is JPEG but extension is not')
+                analysis['score'] += 0.2
+            if signature == 'png' and ext not in ['.png']:
+                analysis['suspicious'] = True
+                analysis['indicators'].append('File signature is PNG but extension is not')
+                analysis['score'] += 0.2
+
+            # Image EXIF metadata checks
+            if ext in ['.jpg', '.jpeg', '.png']:
+                exif_info = self._read_image_exif(image_path)
+                analysis['details']['exif'] = exif_info
+                software = (exif_info.get('Software') or '').lower()
+                if any(sw in software for sw in ['photoshop', 'gimp', 'illustrator', 'snagit']):
+                    analysis['suspicious'] = True
+                    analysis['indicators'].append(f"Editing software in EXIF: {exif_info.get('Software')}")
+                    analysis['score'] += 0.3
+                # EXIF original timestamp anomaly
+                dto = exif_info.get('DateTimeOriginal') or exif_info.get('DateTime')
+                if dto:
+                    try:
+                        dto_dt = self._parse_exif_datetime(dto)
+                        analysis['details']['exif_datetime_original'] = dto_dt.isoformat()
+                        if dto_dt > modification_time + timedelta(seconds=1):
+                            analysis['suspicious'] = True
+                            analysis['indicators'].append('EXIF DateTimeOriginal occurs after file modification time')
+                            analysis['score'] += 0.2
+                    except Exception:
+                        pass
+                # DPI anomalies
+                dpi = exif_info.get('dpi')
+                if dpi:
+                    try:
+                        xdpi, ydpi = dpi
+                        if (xdpi and xdpi < 100) or (ydpi and ydpi < 100):
+                            analysis['suspicious'] = True
+                            analysis['indicators'].append('Low DPI suggests screenshot or low-quality source')
+                            analysis['score'] += 0.1
+                        if (xdpi and xdpi > 1200) or (ydpi and ydpi > 1200):
+                            analysis['suspicious'] = True
+                            analysis['indicators'].append('Unusually high DPI suggests synthetic image')
+                            analysis['score'] += 0.1
+                    except Exception:
+                        pass
+
+            # PDF metadata checks
+            if ext == '.pdf':
+                pdf_meta = self._read_pdf_metadata(image_path)
+                analysis['details']['pdf_metadata'] = pdf_meta
+                producer = (pdf_meta.get('producer') or '').lower()
+                creator = (pdf_meta.get('creator') or '').lower()
+                # Common editing software flags
+                editors = ['photoshop', 'illustrator', 'gimp']
+                if any(ed in producer for ed in editors) or any(ed in creator for ed in editors):
+                    analysis['suspicious'] = True
+                    analysis['indicators'].append(f"PDF produced by editor: producer='{pdf_meta.get('producer')}', creator='{pdf_meta.get('creator')}'")
+                    analysis['score'] += 0.2
+                # ModDate vs CreationDate anomaly
+                try:
+                    cdate = pdf_meta.get('creation_date_dt')
+                    mdate = pdf_meta.get('mod_date_dt')
+                    if cdate and mdate and (mdate - cdate).total_seconds() > 0:
+                        # Recent modification is already scored; small additional weight for any later mod
+                        analysis['suspicious'] = True
+                        analysis['indicators'].append('PDF ModDate is later than CreationDate')
+                        analysis['score'] += 0.1
+                except Exception:
+                    pass
             
             # Additional metadata checks would go here
             # (EXIF data analysis, etc.)
@@ -497,6 +732,104 @@ class FraudDetector:
             analysis['error'] = str(e)
         
         return analysis
+
+    def _guess_file_signature(self, file_path: str) -> str:
+        """Guess file signature using magic numbers for JPEG/PNG/PDF."""
+        try:
+            with open(file_path, 'rb') as f:
+                header = f.read(8)
+            if header[:2] == b'\xff\xd8':
+                return 'jpeg'
+            if header[:4] == b'\x89PNG':
+                return 'png'
+            if header[:4] == b'%PDF':
+                return 'pdf'
+        except Exception:
+            pass
+        return 'unknown'
+
+    def _read_image_exif(self, file_path: str) -> Dict[str, Any]:
+        """Read EXIF metadata via Pillow, normalized into a dict."""
+        exif_data = {}
+        try:
+            img = Image.open(file_path)
+            raw = img.getexif()
+            tagmap = {ExifTags.TAGS.get(k, k): v for k, v in raw.items()}
+            # Extract common fields
+            exif_data['Software'] = tagmap.get('Software')
+            exif_data['Make'] = tagmap.get('Make')
+            exif_data['Model'] = tagmap.get('Model')
+            exif_data['DateTimeOriginal'] = tagmap.get('DateTimeOriginal')
+            exif_data['DateTime'] = tagmap.get('DateTime')
+            # DPI from info or EXIF
+            dpi = None
+            if 'dpi' in img.info:
+                dpi = img.info.get('dpi')
+            elif tagmap.get('XResolution') and tagmap.get('YResolution'):
+                try:
+                    xr = tagmap.get('XResolution')
+                    yr = tagmap.get('YResolution')
+                    # Pillow may provide rational tuples
+                    def _ratio_to_float(r):
+                        try:
+                            return r[0] / r[1]
+                        except Exception:
+                            return float(r) if isinstance(r, (int, float)) else None
+                    dpi = (_ratio_to_float(xr), _ratio_to_float(yr))
+                except Exception:
+                    dpi = None
+            exif_data['dpi'] = dpi
+        except Exception:
+            pass
+        return exif_data
+
+    def _parse_exif_datetime(self, dt_str: str) -> datetime:
+        """Parse EXIF datetime strings like 'YYYY:MM:DD HH:MM:SS'."""
+        # Handle variations
+        for fmt in ("%Y:%m:%d %H:%M:%S", "%Y-%m-%d %H:%M:%S"):
+            try:
+                return datetime.strptime(dt_str, fmt)
+            except Exception:
+                continue
+        # Try to normalize separators
+        cleaned = re.sub(r"[T]", " ", dt_str)
+        cleaned = cleaned.replace('-', ':')
+        try:
+            return datetime.strptime(cleaned, "%Y:%m:%d %H:%M:%S")
+        except Exception:
+            raise ValueError("Unrecognized EXIF DateTime format")
+
+    def _read_pdf_metadata(self, file_path: str) -> Dict[str, Any]:
+        """Read PDF metadata via PyPDF2 and return normalized info."""
+        info = {}
+        try:
+            import PyPDF2
+            with open(file_path, 'rb') as f:
+                reader = PyPDF2.PdfReader(f)
+                md = reader.metadata or {}
+                info['producer'] = getattr(md, 'producer', None) or md.get('/Producer')
+                info['creator'] = getattr(md, 'creator', None) or md.get('/Creator')
+                cdate = getattr(md, 'creation_date', None) or md.get('/CreationDate')
+                mdate = getattr(md, 'mod_date', None) or md.get('/ModDate')
+                info['creation_date'] = cdate
+                info['mod_date'] = mdate
+                # Parse typical PDF date format: D:YYYYMMDDHHmmSS
+                def _parse_pdf_date(s):
+                    if not s:
+                        return None
+                    try:
+                        s = str(s)
+                        if s.startswith('D:'):
+                            s = s[2:]
+                        # YYYYMMDDHHmmSS
+                        return datetime.strptime(s[:14], "%Y%m%d%H%M%S")
+                    except Exception:
+                        return None
+                info['creation_date_dt'] = _parse_pdf_date(cdate)
+                info['mod_date_dt'] = _parse_pdf_date(mdate)
+        except Exception:
+            pass
+        return info
     
     def _calculate_file_hash(self, file_path: str) -> str:
         """Calculate SHA-256 hash of file."""
@@ -578,15 +911,23 @@ class FraudDetector:
         if len(number_str) < 3:
             return False
         
-        consecutive_count = 0
+        asc_count = 0
+        desc_count = 0
         for i in range(len(number_str) - 1):
             if number_str[i].isdigit() and number_str[i+1].isdigit():
-                if int(number_str[i+1]) == int(number_str[i]) + 1:
-                    consecutive_count += 1
-                    if consecutive_count >= 3:  # 4 consecutive digits
-                        return True
+                cur = int(number_str[i])
+                nxt = int(number_str[i+1])
+                if nxt == cur + 1:
+                    asc_count += 1
+                    desc_count = 0
+                elif nxt == cur - 1:
+                    desc_count += 1
+                    asc_count = 0
                 else:
-                    consecutive_count = 0
+                    asc_count = 0
+                    desc_count = 0
+                if asc_count >= 3 or desc_count >= 3:  # 4 consecutive digits ascending or descending
+                    return True
         
         return False
     

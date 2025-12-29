@@ -11,6 +11,15 @@ export interface User {
   kyc_status: string;
   kyc_level: number;
   wallet_address?: string;
+  // Profile fields (mapped from encrypted columns on backend)
+  phone_number?: string;
+  date_of_birth?: string;
+  address_line1?: string;
+  address_line2?: string;
+  city?: string;
+  state?: string;
+  postal_code?: string;
+  country?: string;
   full_name: string;
   verification_summary: {
     kyc_status: string;

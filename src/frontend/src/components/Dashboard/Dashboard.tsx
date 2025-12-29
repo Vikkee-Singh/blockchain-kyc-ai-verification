@@ -22,16 +22,16 @@ import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import { useNavigate } from 'react-router-dom';
 import { getProfile } from '../../store/slices/authSlice';
 
-const Dashboard: React.FC = () => {
+const Dashboard = () => {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const { user } = useAppSelector((state) => state.auth);
 
   useEffect(() => {
-    if (!user) {
-      dispatch(getProfile());
-    }
-  }, [dispatch, user]);
+    // Always refresh profile on dashboard mount to update counts
+    dispatch(getProfile());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const kycStatusColor = (status: string) => {
     switch (status) {
