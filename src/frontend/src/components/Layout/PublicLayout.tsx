@@ -5,7 +5,7 @@ interface PublicLayoutProps {
   children: React.ReactNode;
 }
 
-const PublicLayout: React.FC<PublicLayoutProps> = ({ children }) => {
+const PublicLayout = ({ children }: PublicLayoutProps) => {
   return (
     <Box
       sx={{

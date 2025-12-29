@@ -1,13 +1,42 @@
 import axios from 'axios';
 
+// Normalize base URL by removing any trailing slash
+const normalizeBaseUrl = (url: string) => (url.endsWith('/') ? url.slice(0, -1) : url);
+
+// Environment-aware API configuration
+const getApiBaseUrl = () => {
+  // Check for explicit environment variable
+  if (process.env.REACT_APP_API_URL) {
+    return normalizeBaseUrl(process.env.REACT_APP_API_URL);
+  }
+  
+  // Determine environment-based URL
+  const environment = process.env.NODE_ENV;
+  const hostname = window.location.hostname;
+  
+  if (environment === 'production') {
+    // Production - use same domain with /api/v1
+    return normalizeBaseUrl(`${window.location.protocol}//${hostname}/api/v1`);
+  } else if (hostname === 'localhost' || hostname === '127.0.0.1') {
+    // Local development
+    return normalizeBaseUrl('http://localhost:3001/api/v1');
+  } else {
+    // Development with custom hostname
+    return normalizeBaseUrl('http://localhost:8000/api/v1');
+  }
+};
+
 // Create axios instance with default config
 const api = axios.create({
-  baseURL: process.env.REACT_APP_API_URL || 'http://localhost:8000/api/v1',
+  baseURL: getApiBaseUrl(),
   timeout: 30000,
   headers: {
     'Content-Type': 'application/json',
   },
 });
+
+// Log the API URL for debugging
+console.log('API Base URL:', api.defaults.baseURL);
 
 // Request interceptor to add auth token
 api.interceptors.request.use(
@@ -23,6 +52,11 @@ api.interceptors.request.use(
   }
 );
 
+// Create a lightweight client for refresh calls using the same base URL
+const refreshClient = axios.create({
+  baseURL: getApiBaseUrl(),
+});
+
 // Response interceptor to handle token refresh
 api.interceptors.response.use(
   (response) => response,
@@ -35,8 +69,8 @@ api.interceptors.response.use(
       try {
         const refreshToken = localStorage.getItem('refreshToken');
         if (refreshToken) {
-          const response = await axios.post(
-            `${process.env.REACT_APP_API_URL || 'http://localhost:8000/api/v1'}/auth/refresh`,
+          const response = await refreshClient.post(
+            '/auth/refresh',
             {},
             {
               headers: {
@@ -98,7 +132,8 @@ export const authAPI = {
 
 // Documents API
 export const documentsAPI = {
-  getDocuments: (params?: any) => api.get('/documents', { params }),
+  // Use trailing slash to avoid Flask redirect
+  getDocuments: (params?: any) => api.get('/documents/', { params }),
   
   getDocument: (id: string) => api.get(`/documents/${id}`),
   
@@ -124,7 +159,8 @@ export const documentsAPI = {
 
 // Verifications API
 export const verificationsAPI = {
-  getVerifications: (params?: any) => api.get('/verification', { params }),
+  // Use trailing slash to avoid Flask redirect
+  getVerifications: (params?: any) => api.get('/verification/', { params }),
   
   getVerification: (id: string) => api.get(`/verification/${id}`),
   
@@ -164,6 +200,16 @@ export const blockchainAPI = {
   uploadToIPFS: (data: any) => api.post('/blockchain/ipfs/upload', { data }),
   
   getFromIPFS: (hash: string) => api.get(`/blockchain/ipfs/${hash}`),
+
+  // Identity consent endpoints
+  registerIdentity: (identity_hash_text?: string) =>
+    api.post('/blockchain/identity/register', { identity_hash_text }),
+  grantIdentityAccess: (payload: { institution_address: string; identity_hash_text?: string }) =>
+    api.post('/blockchain/identity/grant', payload),
+  revokeIdentityAccess: (payload: { institution_address: string; identity_hash_text?: string }) =>
+    api.post('/blockchain/identity/revoke', payload),
+  getIdentityAudit: (identity_hash_text?: string) =>
+    api.get('/blockchain/identity/audit', { params: { identity_hash_text } }),
 };
 
 // Admin API

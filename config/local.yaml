@@ -1,0 +1,91 @@
+# Local Development Configuration
+# For local development with Docker or standalone services
+
+database:
+  # PostgreSQL configuration for local development
+  url: ${DATABASE_URL:-postgresql://vikkeesingh:@localhost:5432/kyc_verification_local}
+  # Fallback to SQLite if PostgreSQL is not available
+  fallback_url: sqlite:///kyc_verification_local.db
+  pool_size: 5
+  max_overflow: 10
+  pool_timeout: 30
+  
+# Security settings for local development
+security:
+  secret_key: "your-secret-key-change-in-production"
+  jwt_secret_key: "your-jwt-secret-key-change-in-production"
+  jwt_access_token_expires: 3600  # 1 hour in seconds
+  jwt_refresh_token_expires: 2592000  # 30 days in seconds
+  encryption_key: "your-encryption-key-change-in-production"  # Base64 encoded Fernet key
+  
+redis:
+  url: redis://localhost:6379
+  decode_responses: true
+  socket_timeout: 30
+  
+ipfs:
+  url: http://localhost:5001
+  timeout: 30
+  
+blockchain:
+  config_file: config/blockchain_config.json
+  network: "development"
+  rpc_url: "http://localhost:8545"
+  chain_id: 1337
+  
+ai:
+  models_path: models/
+  ocr_language: eng
+  confidence_threshold: 70
+  enable_gpu: false
+  
+# Server configuration
+server:
+  host: "0.0.0.0"
+  port: 5001
+  debug: true
+
+# CORS configuration  
+cors:
+  origins:
+    - http://localhost:3000
+    - http://127.0.0.1:3000
+    - http://localhost:5000
+    - http://127.0.0.1:5000
+
+api:
+  host: 0.0.0.0
+  port: 3001
+  debug: false
+  cors_origins: ["http://localhost:3000", "http://127.0.0.1:3000"]
+  max_content_length: 16777216  # 16MB
+  
+security:
+  jwt_secret_key: "local-dev-secret-change-in-production"
+  jwt_access_token_expires_hours: 24
+  password_reset_expires_hours: 1
+  max_login_attempts: 5
+  account_lock_duration_minutes: 30
+  
+upload:
+  folder: "data/uploads/local"
+  allowed_extensions: ["pdf", "jpg", "jpeg", "png", "tiff"]
+  max_file_size: 16777216  # 16MB
+  
+logging:
+  level: DEBUG
+  file: logs/local.log
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+  console: true
+  
+rate_limiting:
+  enabled: false  # Disabled for local development
+  requests_per_minute: 60
+  
+email:
+  smtp_server: "localhost"
+  smtp_port: 1025  # MailHog for local testing
+  use_tls: false
+  username: ""
+  password: ""
+  from_email: "noreply@localhost"

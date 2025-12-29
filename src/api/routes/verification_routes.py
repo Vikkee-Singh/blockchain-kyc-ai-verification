@@ -186,11 +186,19 @@ def start_verification():
         # Start verification process
         verification.start_verification()
         
-        # Trigger verification processing (background task)
+        # Trigger verification processing (background task or sync fallback)
         if verification_type == 'document' and document:
             from ..app import process_document_verification
             if current_app.celery:
-                process_document_verification.delay(document.id, user.id)
+                # If Celery is configured, pass verification_id to update same record
+                try:
+                    process_document_verification.delay(document.id, user.id, verification.id)
+                except Exception:
+                    # Fallback to sync if delay not available
+                    process_document_verification(document.id, user.id, verification.id)
+            else:
+                # Sync processing to avoid stuck in-progress state
+                process_document_verification(document.id, user.id, verification.id)
         
         logger.info(f"Verification started: {verification.id} for user {user.email}")
         
@@ -235,11 +243,15 @@ def get_verification_status(verification_id):
                 }
             }), 404
         
+        # Derive is_fraudulent from is_verified
+        is_fraudulent = None if verification.is_verified is None else (not bool(verification.is_verified))
+
         status_info = {
             'verification_id': verification.id,
             'status': verification.status,
             'result': verification.result,
             'is_verified': verification.is_verified,
+            'is_fraudulent': is_fraudulent,
             'confidence_score': verification.confidence_score,
             'started_at': verification.started_at.isoformat() if verification.started_at else None,
             'completed_at': verification.completed_at.isoformat() if verification.completed_at else None,
@@ -293,11 +305,14 @@ def get_verification_results(verification_id):
                 }
             }), 400
         
+        is_fraudulent = None if verification.is_verified is None else (not bool(verification.is_verified))
+
         results = {
             'verification_id': verification.id,
             'status': verification.status,
             'result': verification.result,
             'is_verified': verification.is_verified,
+            'is_fraudulent': is_fraudulent,
             'confidence_score': verification.confidence_score,
             'risk_score': verification.risk_score,
             'fraud_indicators': verification.fraud_indicators,

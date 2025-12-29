@@ -25,6 +25,7 @@ import VerificationDetails from './components/Verification/VerificationDetails';
 
 // Blockchain components
 import BlockchainDashboard from './components/Blockchain/BlockchainDashboard';
+import ConsentManager from './components/Consent/ConsentManager';
 
 // Profile components
 import Profile from './components/Profile/Profile';
@@ -36,7 +37,7 @@ import VerificationReview from './components/Admin/VerificationReview';
 import SystemHealth from './components/Admin/SystemHealth';
 
 // Protected Route component
-const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
   
   if (!isAuthenticated) {
@@ -47,7 +48,7 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
 };
 
 // Admin Route component
-const AdminRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+const AdminRoute = ({ children }: { children: React.ReactNode }) => {
   const { isAuthenticated, user } = useAppSelector((state) => state.auth);
   
   if (!isAuthenticated) {
@@ -62,7 +63,7 @@ const AdminRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 };
 
 // Public Route component (redirect if authenticated)
-const PublicRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+const PublicRoute = ({ children }: { children: React.ReactNode }) => {
   const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
   
   if (isAuthenticated) {
@@ -72,7 +73,7 @@ const PublicRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   return <>{children}</>;
 };
 
-const App: React.FC = () => {
+const App = () => {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
       <Routes>
@@ -171,6 +172,17 @@ const App: React.FC = () => {
             <ProtectedRoute>
               <Layout>
                 <BlockchainDashboard />
+              </Layout>
+            </ProtectedRoute>
+          }
+        />
+        
+        <Route
+          path="/consent"
+          element={
+            <ProtectedRoute>
+              <Layout>
+                <ConsentManager />
               </Layout>
             </ProtectedRoute>
           }

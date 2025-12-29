@@ -106,12 +106,21 @@ class ContractDeployer:
             
             doc_compiled = compile_source(doc_verification_source)
             doc_contract_interface = doc_compiled['<stdin>:DocumentVerification']
+
+            # Compile Identity Registry contract
+            identity_registry_path = Path("src/blockchain/smart_contracts/IdentityRegistry.sol")
+            with open(identity_registry_path, 'r') as f:
+                identity_registry_source = f.read()
+
+            identity_compiled = compile_source(identity_registry_source)
+            identity_contract_interface = identity_compiled['<stdin>:IdentityRegistry']
             
             print("✅ Contracts compiled successfully")
             
             return {
                 'kyc_registry': kyc_contract_interface,
-                'document_verification': doc_contract_interface
+                'document_verification': doc_contract_interface,
+                'identity_registry': identity_contract_interface
             }
             
         except Exception as e:
@@ -126,7 +135,7 @@ class ContractDeployer:
             # Create contract instance
             contract = self.w3.eth.contract(
                 abi=contract_interface['abi'],
-                bytecode=contract_interface['bytecode']
+                bytecode=contract_interface.get('bytecode', contract_interface.get('bin'))
             )
             
             # Build constructor transaction
@@ -167,7 +176,7 @@ class ContractDeployer:
                 return {
                     'address': tx_receipt.contractAddress,
                     'abi': contract_interface['abi'],
-                    'bytecode': contract_interface['bytecode'],
+                    'bytecode': contract_interface.get('bytecode', contract_interface.get('bin')),
                     'transaction_hash': tx_hash.hex(),
                     'gas_used': tx_receipt.gasUsed
                 }
@@ -193,7 +202,15 @@ class ContractDeployer:
         print(f"💾 ABI saved to {abi_file}")
         
         # Update configuration with contract address
-        contract_key = contract_name.lower().replace('verification', '_verification')
+        # Map contract name to config key
+        if contract_name == 'KYCRegistry':
+            contract_key = 'kyc_registry'
+        elif contract_name == 'DocumentVerification':
+            contract_key = 'document_verification'
+        elif contract_name == 'IdentityRegistry':
+            contract_key = 'identity_registry'
+        else:
+            contract_key = contract_name.lower()
         if contract_key in self.config['contracts']:
             self.config['contracts'][contract_key]['address'] = contract_data['address']
         
@@ -239,6 +256,20 @@ class ContractDeployer:
             self.save_contract_artifacts('DocumentVerification', doc_result)
         else:
             print("❌ Failed to deploy Document Verification contract")
+            return False
+
+        # Deploy Identity Registry
+        print("\n" + "=" * 30)
+        id_result = self.deploy_contract(
+            compiled_contracts['identity_registry'],
+            'IdentityRegistry'
+        )
+
+        if id_result:
+            deployed_contracts['IdentityRegistry'] = id_result
+            self.save_contract_artifacts('IdentityRegistry', id_result)
+        else:
+            print("❌ Failed to deploy Identity Registry contract")
             return False
         
         # Print summary

@@ -163,7 +163,14 @@ def login():
             }), 403
         
         # Verify password
-        if not user.check_password(password):
+        password_ok = False
+        try:
+            password_ok = user.check_password(password)
+        except Exception as e:
+            logger.error(f"Password check exception for {email}: {e}")
+            password_ok = False
+        if not password_ok:
+            logger.info(f"Login failed password mismatch for {email}")
             user.increment_login_attempts()
             return jsonify({
                 'error': {
@@ -299,13 +306,23 @@ def update_profile():
         # Update allowed fields
         updatable_fields = [
             'first_name', 'last_name', 'phone_number', 'date_of_birth',
-            'address_line1', 'address_line2', 'city', 'state', 
+            'address_line1', 'address_line2', 'city', 'state',
             'postal_code', 'country'
         ]
-        
+
+        # Map plaintext fields to encrypted storage columns where applicable
+        encrypted_field_map = {
+            'phone_number': 'phone_number_encrypted',
+            'date_of_birth': 'date_of_birth_encrypted',
+            'address_line1': 'address_line1_encrypted',
+            'address_line2': 'address_line2_encrypted',
+            'postal_code': 'postal_code_encrypted',
+        }
+
         for field in updatable_fields:
             if field in data:
-                setattr(user, field, data[field])
+                target_attr = encrypted_field_map.get(field, field)
+                setattr(user, target_attr, data[field])
         
         user.save()
         

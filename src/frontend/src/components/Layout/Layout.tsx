@@ -41,7 +41,7 @@ interface LayoutProps {
   children: React.ReactNode;
 }
 
-const Layout: React.FC<LayoutProps> = ({ children }) => {
+const Layout = ({ children }: LayoutProps) => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
   
@@ -73,6 +73,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     { text: 'Documents', icon: <Description />, path: '/documents' },
     { text: 'Verifications', icon: <Verified />, path: '/verifications' },
     { text: 'Blockchain', icon: <AccountTree />, path: '/blockchain' },
+    { text: 'Consent', icon: <Verified />, path: '/consent' },
     { text: 'Profile', icon: <Person />, path: '/profile' },
   ];
 

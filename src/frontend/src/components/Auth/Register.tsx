@@ -16,13 +16,13 @@ import { useNavigate, Link as RouterLink } from 'react-router-dom';
 import { register } from '../../store/slices/authSlice';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 
-const Register: React.FC = () => {
+const Register = () => {
   const [formData, setFormData] = useState({
     email: '',
     password: '',
     confirmPassword: '',
-    first_name: '',
-    last_name: '',
+    firstName: '',
+    lastName: '',
   });
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -46,7 +46,12 @@ const Register: React.FC = () => {
     }
 
     try {
-      const { confirmPassword, ...registrationData } = formData;
+      const { confirmPassword, firstName, lastName, ...rest } = formData;
+      const registrationData = {
+        ...rest,
+        first_name: firstName,
+        last_name: lastName,
+      };
       await dispatch(register(registrationData)).unwrap();
       navigate('/dashboard');
     } catch (error) {
@@ -81,12 +86,12 @@ const Register: React.FC = () => {
           <TextField
             required
             fullWidth
-            id="first_name"
+            id="firstName"
             label="First Name"
-            name="first_name"
+            name="firstName"
             autoComplete="given-name"
             autoFocus
-            value={formData.first_name}
+            value={formData.firstName}
             onChange={handleChange}
             InputProps={{
               startAdornment: (
@@ -101,11 +106,11 @@ const Register: React.FC = () => {
           <TextField
             required
             fullWidth
-            id="last_name"
+            id="lastName"
             label="Last Name"
-            name="last_name"
+            name="lastName"
             autoComplete="family-name"
-            value={formData.last_name}
+            value={formData.lastName}
             onChange={handleChange}
             InputProps={{
               startAdornment: (
@@ -212,7 +217,7 @@ const Register: React.FC = () => {
         type="submit"
         fullWidth
         variant="contained"
-        disabled={loading || !passwordsMatch || !formData.first_name || !formData.last_name || !formData.email || !formData.password}
+        disabled={loading || !passwordsMatch || !formData.firstName || !formData.lastName || !formData.email || !formData.password}
         sx={{
           mt: 1,
           mb: 2,

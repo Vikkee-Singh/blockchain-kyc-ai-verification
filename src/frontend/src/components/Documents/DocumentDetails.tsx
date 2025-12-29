@@ -1,7 +1,7 @@
 import React from 'react';
 import { Box, Typography } from '@mui/material';
 
-const DocumentDetails: React.FC = () => {
+const DocumentDetails= () => {
   return (
     <Box>
       <Typography variant="h4" gutterBottom>

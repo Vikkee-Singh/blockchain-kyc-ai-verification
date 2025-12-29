@@ -70,8 +70,8 @@ class Document(BaseModel):
     ipfs_hash = db.Column(db.String(100), nullable=True, index=True)
     blockchain_hash = db.Column(db.String(66), nullable=True, index=True)
     
-    # Metadata
-    metadata = db.Column(db.JSON, nullable=True)
+    # Document metadata (renamed to avoid SQLAlchemy reserved word)
+    doc_metadata = db.Column(db.JSON, nullable=True)
     extracted_data = db.Column(db.JSON, nullable=True)
     processing_logs = db.Column(db.JSON, nullable=True)
     
@@ -82,7 +82,13 @@ class Document(BaseModel):
     last_accessed = db.Column(db.DateTime, nullable=True)
     
     # Relationships
-    verification = db.relationship('Verification', backref='document', uselist=False)
+    # Link this Document to a specific Verification via verification_id
+    verification = db.relationship(
+        'Verification',
+        primaryjoin='Document.verification_id == Verification.id',
+        foreign_keys='Document.verification_id',
+        uselist=False
+    )
     
     def __init__(self, user_id, document_type, file_name, file_path, file_size, 
                  mime_type, **kwargs):
@@ -188,9 +194,20 @@ class Document(BaseModel):
     
     def get_verification_summary(self):
         """Get verification summary."""
+        # Derive is_fraudulent from verification if available
+        is_fraudulent = None
+        if self.verification is not None:
+            if self.verification.is_verified is None:
+                is_fraudulent = None
+            else:
+                is_fraudulent = not bool(self.verification.is_verified)
+        elif self.is_verified is not None:
+            is_fraudulent = not bool(self.is_verified)
+
         return {
             'status': self.status,
             'is_verified': self.is_verified,
+            'is_fraudulent': is_fraudulent,
             'confidence_score': self.confidence_score,
             'has_blockchain_record': bool(self.blockchain_hash),
             'has_ipfs_storage': bool(self.ipfs_hash),
@@ -211,6 +228,9 @@ class Document(BaseModel):
         doc_dict['is_image'] = self.is_image()
         doc_dict['is_pdf'] = self.is_pdf()
         doc_dict['verification_summary'] = self.get_verification_summary()
+        # Also include a top-level convenience flag
+        ver_sum = doc_dict['verification_summary']
+        doc_dict['is_fraudulent'] = ver_sum.get('is_fraudulent')
         
         return doc_dict
     

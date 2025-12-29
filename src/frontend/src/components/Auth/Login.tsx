@@ -15,7 +15,7 @@ import { useNavigate, Link as RouterLink } from 'react-router-dom';
 import { login } from '../../store/slices/authSlice';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 
-const Login: React.FC = () => {
+const Login = () => {
   const [formData, setFormData] = useState({
     email: '',
     password: '',

@@ -6,7 +6,10 @@ authentication, and profile information.
 """
 
 from datetime import datetime, timedelta
-from werkzeug.security import generate_password_hash, check_password_hash
+import os
+import binascii
+import hashlib
+import hmac
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import event
 from .database import db, BaseModel
@@ -22,16 +25,17 @@ class User(BaseModel):
     password_hash = db.Column(db.String(255), nullable=False)
     first_name = db.Column(db.String(50), nullable=False)
     last_name = db.Column(db.String(50), nullable=False)
-    phone_number = db.Column(db.String(20), nullable=True)
-    date_of_birth = db.Column(db.Date, nullable=True)
+    # Encrypted sensitive fields (matching existing DB schema)
+    phone_number_encrypted = db.Column(db.Text, nullable=True)
+    date_of_birth_encrypted = db.Column(db.Text, nullable=True)
     
     # Profile information
     profile_picture = db.Column(db.String(255), nullable=True)
-    address_line1 = db.Column(db.String(255), nullable=True)
-    address_line2 = db.Column(db.String(255), nullable=True)
+    address_line1_encrypted = db.Column(db.Text, nullable=True)
+    address_line2_encrypted = db.Column(db.Text, nullable=True)
     city = db.Column(db.String(100), nullable=True)
     state = db.Column(db.String(100), nullable=True)
-    postal_code = db.Column(db.String(20), nullable=True)
+    postal_code_encrypted = db.Column(db.Text, nullable=True)
     country = db.Column(db.String(100), nullable=True)
     
     # Account status
@@ -52,6 +56,8 @@ class User(BaseModel):
     
     # Authentication
     last_login = db.Column(db.DateTime, nullable=True)
+    last_password_change = db.Column(db.DateTime, nullable=True)
+    login_count = db.Column(db.Integer, default=0, nullable=False)
     login_attempts = db.Column(db.Integer, default=0, nullable=False)
     locked_until = db.Column(db.DateTime, nullable=True)
     password_reset_token = db.Column(db.String(255), nullable=True)
@@ -60,27 +66,59 @@ class User(BaseModel):
     
     # Relationships
     documents = db.relationship('Document', backref='user', lazy='dynamic', cascade='all, delete-orphan')
-    verifications = db.relationship('Verification', backref='user', lazy='dynamic', cascade='all, delete-orphan')
+    verifications = db.relationship(
+        'Verification', backref='user', lazy='dynamic', cascade='all, delete-orphan',
+        foreign_keys='Verification.user_id'
+    )
     api_keys = db.relationship('APIKey', backref='user', lazy='dynamic', cascade='all, delete-orphan')
     
     def __init__(self, email, password, first_name, last_name, **kwargs):
         """Initialize user with required fields."""
+        # Filter unknown kwargs and map known plaintext fields to encrypted storage
+        phone_number_plain = kwargs.pop('phone_number', None)
+        date_of_birth_plain = kwargs.pop('date_of_birth', None)
+        address_line1_plain = kwargs.pop('address_line1', None)
+        address_line2_plain = kwargs.pop('address_line2', None)
+        postal_code_plain = kwargs.pop('postal_code', None)
         super().__init__(**kwargs)
         self.email = email.lower().strip()
         self.first_name = first_name.strip()
         self.last_name = last_name.strip()
         self.set_password(password)
+        if phone_number_plain:
+            self.phone_number_encrypted = phone_number_plain
+        if date_of_birth_plain:
+            self.date_of_birth_encrypted = date_of_birth_plain
+        if address_line1_plain:
+            self.address_line1_encrypted = address_line1_plain
+        if address_line2_plain:
+            self.address_line2_encrypted = address_line2_plain
+        if postal_code_plain:
+            self.postal_code_encrypted = postal_code_plain
     
     def __repr__(self):
         return f'<User {self.email}>'
     
     def set_password(self, password):
-        """Set password hash."""
-        self.password_hash = generate_password_hash(password)
+        """Set password using PBKDF2-HMAC-SHA256."""
+        iterations = 200000
+        salt = os.urandom(16)
+        dk = hashlib.pbkdf2_hmac('sha256', password.encode('utf-8'), salt, iterations)
+        self.password_hash = f"pbkdf2_sha256${iterations}${binascii.hexlify(salt).decode()}${binascii.hexlify(dk).decode()}"
     
     def check_password(self, password):
-        """Check if password is correct."""
-        return check_password_hash(self.password_hash, password)
+        """Check password against stored PBKDF2-HMAC-SHA256 hash."""
+        try:
+            method, iterations, salt_hex, hash_hex = self.password_hash.split('$')
+            if method != 'pbkdf2_sha256':
+                return False
+            iterations = int(iterations)
+            salt = binascii.unhexlify(salt_hex)
+            expected = binascii.unhexlify(hash_hex)
+            dk = hashlib.pbkdf2_hmac('sha256', password.encode('utf-8'), salt, iterations)
+            return hmac.compare_digest(dk, expected)
+        except Exception:
+            return False
     
     def get_full_name(self):
         """Get user's full name."""
@@ -172,6 +210,14 @@ class User(BaseModel):
         user_dict['initials'] = self.get_initials()
         user_dict['is_locked'] = self.is_account_locked()
         user_dict['verification_summary'] = self.get_verification_summary()
+
+        # Provide friendly aliases for encrypted/plain profile fields
+        # These map the stored "*_encrypted" columns to API-friendly keys
+        user_dict['phone_number'] = self.phone_number_encrypted
+        user_dict['date_of_birth'] = self.date_of_birth_encrypted
+        user_dict['address_line1'] = self.address_line1_encrypted
+        user_dict['address_line2'] = self.address_line2_encrypted
+        user_dict['postal_code'] = self.postal_code_encrypted
         
         return user_dict
     
@@ -242,11 +288,25 @@ class APIKey(BaseModel):
         super().__init__(**kwargs)
         self.user_id = user_id
         self.name = name
-        self.key_hash = generate_password_hash(key)
+        # Store API key using same PBKDF2 format for consistency
+        iterations = 200000
+        salt = os.urandom(16)
+        dk = hashlib.pbkdf2_hmac('sha256', key.encode('utf-8'), salt, iterations)
+        self.key_hash = f"pbkdf2_sha256${iterations}${binascii.hexlify(salt).decode()}${binascii.hexlify(dk).decode()}"
     
     def check_key(self, key):
         """Check if provided key is correct."""
-        return check_password_hash(self.key_hash, key)
+        try:
+            method, iterations, salt_hex, hash_hex = self.key_hash.split('$')
+            if method != 'pbkdf2_sha256':
+                return False
+            iterations = int(iterations)
+            salt = binascii.unhexlify(salt_hex)
+            expected = binascii.unhexlify(hash_hex)
+            dk = hashlib.pbkdf2_hmac('sha256', key.encode('utf-8'), salt, iterations)
+            return hmac.compare_digest(dk, expected)
+        except Exception:
+            return False
     
     def is_expired(self):
         """Check if API key is expired."""
